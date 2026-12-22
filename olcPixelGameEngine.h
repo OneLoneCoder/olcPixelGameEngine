@@ -1023,6 +1023,18 @@ namespace olc
 		static constexpr int32_t MIDDLE = 2;
 	};
 
+	struct HSVPixel
+	{
+		HSVPixel();
+		HSVPixel(uint8_t hue, uint8_t saturation, uint8_t value);
+		
+		uint8_t h;
+		uint8_t s;
+		uint8_t v;
+
+		HSVPixel& from_rgb(Pixel rgb);
+		Pixel to_rgb() const;
+	};
 	// O------------------------------------------------------------------------------O
 	// | olc::HWButton - Represents the state of a hardware button (mouse/key/joy)    |
 	// O------------------------------------------------------------------------------O
@@ -1981,7 +1993,94 @@ namespace olc
 	{
 		return (p2 * t) + p1 * (1.0f - t);
 	}
+
 #endif
+	// O------------------------------------------------------------------------------O
+	// | olc::HSVPixel IMPLEMENTATION                                                 |			
+	// O------------------------------------------------------------------------------O
+	HSVPixel::HSVPixel()
+	{
+		h = 0;
+		s = 0;
+		v = 0;
+	}
+
+	HSVPixel::HSVPixel(uint8_t hue, uint8_t saturation, uint8_t value)
+	{
+		h = hue;
+		s = saturation;
+		v = value;
+	}
+
+	HSVPixel& HSVPixel::from_rgb(Pixel rgb)
+	{
+		float r = float(rgb.r) / 255.0f;
+		float g = float(rgb.g) / 255.0f;
+		float b = float(rgb.b) / 255.0f;
+
+		float maximum = std::max(r, std::max(g, b));
+		float minimum = std::min(r, std::min(g, b));
+		float delta = maximum - minimum;
+
+		float hue = 0.0f;
+		if (delta > 0.0f)
+		{
+			if (maximum == r)
+				hue = 60.0f * std::fmod((g - b) / delta, 6.0f);
+			else if (maximum == g)
+				hue = 60.0f * (((b - r) / delta) + 2.0f);
+			else
+				hue = 60.0f * (((r - g) / delta) + 4.0f);
+
+			if (hue < 0.0f)
+				hue += 360.0f;
+		}
+
+		h = uint8_t(std::round(hue * 255.0f / 360.0f)) % 256;
+		s = delta > 0.0f ? uint8_t(std::round(delta / maximum * 255.0f)) : 0;
+		v = uint8_t(std::round(maximum * 255.0f));
+		return *this;
+	}
+
+	Pixel HSVPixel::to_rgb() const
+	{
+		float hue = float(h) * 360.0f / 255.0f;
+		float saturation = float(s) / 255.0f;
+		float value = float(v) / 255.0f;
+
+		float chroma = value * saturation;
+		float hueSection = hue / 60.0f;
+		float secondary = chroma * (1.0f - std::fabs(std::fmod(hueSection, 2.0f) - 1.0f));
+		float match = value - chroma;
+
+		float r = 0.0f;
+		float g = 0.0f;
+		float b = 0.0f;
+
+		if (hueSection >= 0.0f && hueSection < 1.0f)
+			r = chroma, g = secondary, b = 0.0f;
+		else if (hueSection < 2.0f)
+			r = secondary, g = chroma, b = 0.0f;
+		else if (hueSection < 3.0f)
+			r = 0.0f, g = chroma, b = secondary;
+		else if (hueSection < 4.0f)
+			r = 0.0f, g = secondary, b = chroma;
+		else if (hueSection < 5.0f)
+			r = secondary, g = 0.0f, b = chroma;
+		else
+			r = chroma, g = 0.0f, b = secondary;
+
+		r = std::round((r + match) * 255.0f);
+		g = std::round((g + match) * 255.0f);
+		b = std::round((b + match) * 255.0f);
+
+		r = std::min(255.0f, std::max(0.0f, r));
+		g = std::min(255.0f, std::max(0.0f, g));
+		b = std::min(255.0f, std::max(0.0f, b));
+
+		return Pixel(uint8_t(r), uint8_t(g), uint8_t(b), nDefaultAlpha);
+	}
+
 	// O------------------------------------------------------------------------------O
 	// | olc::Sprite IMPLEMENTATION                                                   |
 	// O------------------------------------------------------------------------------O
